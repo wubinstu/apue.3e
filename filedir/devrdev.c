@@ -1,6 +1,8 @@
 #include "apue.h"
 #ifdef SOLARIS
 #include <sys/mkdev.h>
+#elif defined(LINUX)
+#include <sys/sysmacros.h>
 #endif
 
 int
@@ -28,4 +30,3 @@ main(int argc, char *argv[])
 
 	exit(0);
 }
-

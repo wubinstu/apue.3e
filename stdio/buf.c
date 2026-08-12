@@ -1,4 +1,7 @@
 #include "apue.h"
+#ifdef LINUX
+#include <stdio_ext.h>
+#endif
 
 void	pr_stdio(const char *, FILE *);
 int		is_unbuffered(FILE *);
@@ -44,7 +47,27 @@ pr_stdio(const char *name, FILE *fp)
  * The following is nonportable.
  */
 
-#if defined(_IO_UNBUFFERED)
+#ifdef LINUX
+
+int
+is_unbuffered(FILE *fp)
+{
+	return(__fbufsize(fp) == 0);
+}
+
+int
+is_linebuffered(FILE *fp)
+{
+	return(__flbf(fp));
+}
+
+int
+buffer_size(FILE *fp)
+{
+	return(__fbufsize(fp));
+}
+
+#elif defined(_IO_UNBUFFERED)
 
 int
 is_unbuffered(FILE *fp)
