@@ -38,6 +38,21 @@
  */
 #define	DIR_MODE	(FILE_MODE | S_IXUSR | S_IXGRP | S_IXOTH)
 
+/*
+ * apue.h 同时给 C 和 C++ 使用：
+ *   - C 源文件仍在这里看到全局作用域的声明；
+ *   - C++ 源文件通过 apue::xxx 使用这些接口，例如 apue::err_sys("...")。
+ *
+ * libapue.a 里的实现仍由 C 编译器生成，所以 C++ 声明必须保留 C 链接
+ * （extern "C"）；namespace 只控制 C++ 源码里用什么名字查找，不改变
+ * 目标文件里的链接名 err_sys、path_alloc 等。
+ * MAXLINE、FILE_MODE 等宏不属于符号表，仍按原方式直接使用。
+ */
+#ifdef __cplusplus
+namespace apue {
+extern "C" {
+#endif
+
 typedef	void	Sigfunc(int);	/* for signal handlers */
 
 #define	min(a,b)	((a) < (b) ? (a) : (b))
@@ -91,6 +106,23 @@ pid_t	 pty_fork(int *, char *, int, const struct termios *,
 
 int		lock_reg(int, int, int, off_t, int, off_t); /* {Prog lockreg} */
 
+/*
+ * 这些是宏，不属于 C++ 命名空间。C++ 下把实际调用写成 apue::lock_reg
+ * 或 apue::lock_test；C 下保持原样。这里不用辅助宏，因为辅助宏若在
+ * 头文件末尾 #undef，调用处展开这些宏时就找不到它了。
+ */
+#ifdef __cplusplus
+#define	read_lock(fd, offset, whence, len) \
+			::apue::lock_reg((fd), F_SETLK, F_RDLCK, (offset), (whence), (len))
+#define	readw_lock(fd, offset, whence, len) \
+			::apue::lock_reg((fd), F_SETLKW, F_RDLCK, (offset), (whence), (len))
+#define	write_lock(fd, offset, whence, len) \
+			::apue::lock_reg((fd), F_SETLK, F_WRLCK, (offset), (whence), (len))
+#define	writew_lock(fd, offset, whence, len) \
+			::apue::lock_reg((fd), F_SETLKW, F_WRLCK, (offset), (whence), (len))
+#define	un_lock(fd, offset, whence, len) \
+			::apue::lock_reg((fd), F_SETLK, F_UNLCK, (offset), (whence), (len))
+#else
 #define	read_lock(fd, offset, whence, len) \
 			lock_reg((fd), F_SETLK, F_RDLCK, (offset), (whence), (len))
 #define	readw_lock(fd, offset, whence, len) \
@@ -101,13 +133,21 @@ int		lock_reg(int, int, int, off_t, int, off_t); /* {Prog lockreg} */
 			lock_reg((fd), F_SETLKW, F_WRLCK, (offset), (whence), (len))
 #define	un_lock(fd, offset, whence, len) \
 			lock_reg((fd), F_SETLK, F_UNLCK, (offset), (whence), (len))
+#endif
 
 pid_t	lock_test(int, int, off_t, int, off_t);		/* {Prog locktest} */
 
+#ifdef __cplusplus
+#define	is_read_lockable(fd, offset, whence, len) \
+			(::apue::lock_test((fd), F_RDLCK, (offset), (whence), (len)) == 0)
+#define	is_write_lockable(fd, offset, whence, len) \
+			(::apue::lock_test((fd), F_WRLCK, (offset), (whence), (len)) == 0)
+#else
 #define	is_read_lockable(fd, offset, whence, len) \
 			(lock_test((fd), F_RDLCK, (offset), (whence), (len)) == 0)
 #define	is_write_lockable(fd, offset, whence, len) \
 			(lock_test((fd), F_WRLCK, (offset), (whence), (len)) == 0)
+#endif
 
 void	err_msg(const char *, ...);			/* {App misc_source} */
 void	err_dump(const char *, ...) __attribute__((noreturn));
@@ -116,6 +156,13 @@ void	err_cont(int, const char *, ...);
 void	err_exit(int, const char *, ...) __attribute__((noreturn));
 void	err_ret(const char *, ...);
 void	err_sys(const char *, ...) __attribute__((noreturn));
+
+/*
+ * log_* 的实现（errorlog.c）读取这个由调用者定义的全局变量：
+ * 非 0 表示前台交互、写 stderr；0 表示守护进程、写 syslog。
+ * 它是调用者提供的数据符号，由 libapue.a 使用，不属于库自己定义的对象。
+ */
+extern int	log_to_stderr;
 
 void	log_msg(const char *, ...);			/* {App misc_source} */
 void	log_open(const char *, int, int);
@@ -129,5 +176,10 @@ void	TELL_PARENT(pid_t);
 void	TELL_CHILD(pid_t);
 void	WAIT_PARENT(void);
 void	WAIT_CHILD(void);
+
+#ifdef __cplusplus
+}	/* extern "C" */
+}	/* namespace apue */
+#endif
 
 #endif	/* _APUE_H */
